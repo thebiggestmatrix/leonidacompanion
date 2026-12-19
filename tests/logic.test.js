@@ -416,6 +416,15 @@ test('parseSave collects checklist progress from every source', () => {
   assert.equal(out.checklist.get('robbery:shop_region:cashRegisters'), true);
   assert.equal(out.checklist.get('robbery:shop_region:safes'), true);
   assert.equal(out.checklist.has('robbery:shop_region:vaults'), false);
+  assert.deepEqual(out.counts.get('native_region_shooting_ranges'), { done: 1, total: 2 });
+  assert.deepEqual(out.counts.get('native_wyman_cars'), { done: 1, total: 2 });
+  assert.deepEqual(out.counts.get('stunt_challenges'), { done: 1, total: 1 });
+  assert.deepEqual(out.counts.get('top_fun_drones'), { done: 2, total: 2 });
+  assert.deepEqual(out.counts.get('drone_challenges'), { done: 1, total: 2 });
+  assert.deepEqual(out.counts.get('robbery_loot_cashRegisters'), { done: 1, total: 1 });
+  assert.deepEqual(out.counts.get('robbery_loot_safes'), { done: 1, total: 1 });
+  assert.deepEqual(out.counts.get('operation_valuables'), { done: 2, total: 2 });
+  assert.deepEqual(out.counts.get('series'), { done: 2, total: 2, linked: 3 });
 });
 
 test('parseSave reads robbery flags and scoop containers', () => {
@@ -569,7 +578,7 @@ test('collectibles get a distinct color per category, every card is gold, other 
   const flamingos = collectible.get('native_cocaine_flamingos');
   assert.equal(flamingos.color, null, 'flamingos keep their own pink blip');
   assert.ok(game.markers.filter(m => m.category === flamingos.id).every(m => m.tint === null));
-  assert.equal(collectible.get('native_doubloons').color, 'hsl(140 90% 60%)', 'other collectibles keep the colors they had');
+  assert.equal(collectible.get('native_doubloons').color, 'hsl(330 90% 60%)', 'other collectibles get stable distinct colors');
   assert.equal(new Set(nonCard.map(c => c.color)).size, nonCard.length, 'every collectible type has its own color');
   for (const c of game.categories.filter(c => !c.collectible)) assert.equal(c.color, null, c.id);
   const cards = game.markers.filter(m => collectible.get(m.category)?.group === CARD_GROUP);

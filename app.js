@@ -93,30 +93,60 @@ L.Canvas.include({
     if (!this._drawing || layer._empty()) return;
     const ctx = this._ctx, p = layer._point, r = layer._radius, o = layer.options;
     const img = sprite(o.icon, o.tint, r * 2);
-    ctx.globalAlpha = o.done && !o.selected ? 0.4 : 1;
-    if (img) ctx.drawImage(img, Math.round((p.x - r) * CANVAS_SCALE) / CANVAS_SCALE, Math.round((p.y - r) * CANVAS_SCALE) / CANVAS_SCALE, r * 2, r * 2);
-    else {
+    const px = Math.round((p.x - r) * CANVAS_SCALE) / CANVAS_SCALE;
+    const py = Math.round((p.y - r) * CANVAS_SCALE) / CANVAS_SCALE;
+    ctx.save();
+    ctx.globalAlpha = o.done && !o.selected ? 0.42 : 1;
+    if (o.tint) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 0.94, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgb(12 14 18 / 0.5)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgb(255 255 255 / 0.24)';
+      ctx.stroke();
+    }
+    ctx.shadowColor = 'rgb(3 6 12 / 0.55)';
+    ctx.shadowBlur = Math.max(3, r * 0.45);
+    ctx.shadowOffsetY = Math.max(1, r * 0.14);
+    if (img) {
+      ctx.drawImage(img, px, py, r * 2, r * 2);
+    } else {
       ctx.beginPath();
       ctx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2);
       ctx.fillStyle = '#f2f2f2';
       ctx.fill();
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
     if (o.done) {
+      const bx = p.x + r * 0.68, by = p.y + r * 0.68, br = Math.max(4, r * 0.34);
       ctx.beginPath();
-      ctx.arc(p.x + r * 0.7, p.y + r * 0.7, Math.max(3.5, r * 0.3), 0, Math.PI * 2);
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
       ctx.fillStyle = ACCENT;
       ctx.fill();
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = '#0c0e12';
       ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(bx - br * 0.42, by + br * 0.02);
+      ctx.lineTo(bx - br * 0.08, by + br * 0.38);
+      ctx.lineTo(bx + br * 0.46, by - br * 0.34);
+      ctx.lineWidth = Math.max(1.4, br * 0.3);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
     }
     if (o.selected) {
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r + 4, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
       ctx.lineWidth = 3;
       ctx.strokeStyle = '#ffffff';
+      ctx.shadowColor = 'rgb(3 6 12 / 0.55)';
+      ctx.shadowBlur = 6;
       ctx.stroke();
+      ctx.restore();
     }
   },
 });
@@ -132,8 +162,8 @@ L.tileLayer(TILE_URL, {
 const renderer = L.canvas({ padding: 0.15, tolerance: 4 });
 const layer = L.layerGroup().addTo(map);
 
-const iconSize = () => { const z = map.getZoom(); return z < 2 ? 7 : z < 4 ? 9 : z < 6 ? 11 : 13; };
-const dotSize = () => { const z = map.getZoom(); return z < 3 ? 3 : z < 5 ? 4.5 : 6.5; };
+const iconSize = () => { const z = map.getZoom(); return z < 2 ? 6 : z < 4 ? 8 : z < 6 ? 10.5 : 13; };
+const dotSize = () => { const z = map.getZoom(); return z < 3 ? 2.5 : z < 5 ? 4 : 6.5; };
 
 function radiusFor(m) {
   const selected = m.id === state.selected;
@@ -469,6 +499,21 @@ function renderCardChecklist(m) {
   }));
 }
 
+function saveCountLabel(key) {
+  if (key === 'stick_ups') return t('saveStickUps');
+  if (key === 'stick_ups_robbed') return t('saveStickUpsRobbed');
+  if (key === 'smash_n_grabs') return t('saveSmashGrabs');
+  if (key === 'smash_n_grabs_robbed') return t('saveSmashGrabsRobbed');
+  if (key === 'operation_valuables') return t('saveValuables');
+  if (key === 'stunt_challenges') return `${state.cats.get('native_stunt_jumps')?.name ?? key} · ${t('checkChallenge')}`;
+  if (key === 'drone_challenges') return `${state.cats.get('top_fun_drones')?.name ?? key} · ${t('checkChallenge')}`;
+  if (key.startsWith('robbery_loot_')) {
+    const target = key.slice('robbery_loot_'.length);
+    return `${t('robberies')} · ${robbery.labels[target] ?? target}`;
+  }
+  return state.cats.get(key)?.name ?? key;
+}
+
 async function importSaveFile(file) {
   const ticket = ++saveImportId;
   if (file.size > MAX_SAVE_BYTES) { toast(t('saveInvalid')); return; }
@@ -496,33 +541,17 @@ async function importSaveFile(file) {
   $('save-filename').textContent = file.name;
   $('save-added').textContent = num(markerMerge.added + checklistMerge.added);
   $('save-removed').textContent = num(markerMerge.removed + checklistMerge.removed);
-  const rows = new Map();
-  const addRow = (id, name, done) => {
-    const row = rows.get(id) ?? { name, done: 0, total: 0 };
-    row.total++;
-    if (done) row.done++;
-    rows.set(id, row);
-  };
-  for (const [id, done] of supported) {
-    const cat = state.byId.get(id).category;
-    addRow(`m:${cat}`, state.cats.get(cat).name, done);
-  }
-  for (const [key, done] of supportedChecklist) {
-    const info = checklistUniverse.get(key);
-    if (info.type === 'marker') {
-      const cat = state.cats.get(info.category)?.name ?? info.category;
-      const name = info.kind === 'challenges' ? `${cat} · ${t('checkChallenge')}` : cat;
-      addRow(`c:${info.category}:${info.kind}`, name, done);
-    } else if (info.target) {
-      addRow(`r:${info.target}`, `${t('robberies')} · ${info.label}`, done);
-    } else {
-      addRow('r:valuables', t('saveValuables'), done);
-    }
-  }
-  const sorted = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, lang));
-  $('save-summary').replaceChildren(...sorted.map(s => {
+  const rows = [...parsed.counts].map(([key, s]) => ({
+    name: saveCountLabel(key),
+    done: s.done,
+    total: s.total,
+    linked: s.linked,
+  })).sort((a, b) => a.name.localeCompare(b.name, lang));
+  $('save-summary').replaceChildren(...rows.map(s => {
     const li = el('li');
-    li.append(el('span', null, s.name), el('strong', null, `${num(s.done)}/${num(s.total)}`));
+    const label = el('span', null, s.name);
+    if (s.linked !== undefined && s.linked < s.total) label.append(el('small', 'save-linked', t('saveLinked', num(s.linked))));
+    li.append(label, el('strong', null, `${num(s.done)}/${num(s.total)}`));
     return li;
   }));
   $('save-details').open = false;

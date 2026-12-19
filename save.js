@@ -165,53 +165,64 @@ function parse(bytes, index) {
   const operations = scoped(worldChunk, '$0x085ee24c', 'int_array', [1591280980, 1994915241]);
   const operationValues = operations.get(1591280980);
   const valuableValues = operations.get(1994915241);
+  const meditationCount = chars.get(3766345154).get('5b5eeffe/00000000');
   const markers = new Map();
   const checklist = new Map();
+  const counts = new Map();
+  const categoryGroups = new Map();
+  const add = (map, key, category, location, value) => {
+    map.set(key, value);
+    let group = categoryGroups.get(category);
+    if (!group) { group = new Map(); categoryGroups.set(category, group); }
+    group.set(location, value);
+  };
 
   for (const [category, list] of Object.entries(index.inventory)) {
     for (const [key, hash] of Object.entries(list)) {
       const done = collected.get(parseInt(hash, 16));
-      if (done !== undefined) markers.set(key, done);
+      if (done !== undefined) add(markers, key, category, hash, done);
     }
   }
-  for (const [key] of scoopMap(chunks.$0x5399d3f4 ?? {}, index)) markers.set(key, true);
+  for (const [key, category] of scoopMap(chunks.$0x5399d3f4 ?? {}, index)) add(markers, key, category, key, true);
   for (const [key, hash] of Object.entries(index.hoops)) {
     const value = hoopValues.get('5b5eeffe/' + hash);
-    if (value !== undefined) markers.set(key, value === 1);
+    if (value !== undefined) add(markers, key, 'native_world_basketball_hoops', hash, value === 1);
   }
   for (const [key, hash] of Object.entries(index.poolTables)) {
     const value = poolValues.get('5b5eeffe/' + hash);
-    if (value !== undefined) markers.set(key, value === 1);
+    if (value !== undefined) add(markers, key, 'native_world_pool_tables', hash, value === 1);
   }
   for (const [key, hash] of Object.entries(index.racingTrials)) {
     const value = trialValues.get('5b5eeffe/' + hash);
-    if (value !== undefined && value >= 0 && value <= 4) markers.set(key, value > 0);
+    if (value !== undefined && value >= 0 && value <= 4) add(markers, key, 'racing_challenges', hash, value > 0);
   }
   for (const [key, hash] of Object.entries(index.rangeLevels)) {
     const value = trialValues.get(hash);
-    if (value !== undefined && value >= 0 && value <= 4) checklist.set(key, value > 0);
+    if (value !== undefined && value >= 0 && value <= 4) add(checklist, key, 'native_region_shooting_ranges', hash, value > 0);
   }
   for (const [key, hash] of Object.entries(index.wymanCars)) {
     const value = collected.get(parseInt(hash, 16));
-    if (value !== undefined) checklist.set(key, value);
+    if (value !== undefined) add(checklist, key, 'native_wyman_cars', hash, value);
   }
+  let meditationTotal = 0;
   for (const [key, hashes] of Object.entries(index.meditations)) {
     const values = hashes.map(hash => meditationValues.get('5b5eeffe/' + hash));
+    meditationTotal += values.filter(value => value !== undefined).length;
     const done = values.includes(1);
-    if (done || values.every(value => value === 0)) markers.set(key, done);
+    if (done || values.every(value => value === 0)) add(markers, key, 'native_meditations', key, done);
   }
   for (const [category, list] of Object.entries(index.sets)) {
     for (const [key, hashes] of Object.entries(list)) {
       const values = hashes.map(hash => collected.get(parseInt(hash, 16)));
-      if (values.every(value => value !== undefined)) markers.set(key, values.every(Boolean));
+      if (values.every(value => value !== undefined)) add(markers, key, category, key, values.every(Boolean));
     }
   }
-  for (const list of Object.values(index.stunts)) {
+  for (const [category, list] of Object.entries(index.stunts)) {
     for (const [key, [hash, check]] of Object.entries(list)) {
       const value = worldValues.get('5b5eeffe/' + hash);
       if (value === undefined) continue;
-      markers.set(key, (value & 1) !== 0);
-      if (check) checklist.set(check, (value & 2) !== 0);
+      add(markers, key, category, hash, (value & 1) !== 0);
+      if (check) add(checklist, check, 'stunt_challenges', hash, (value & 2) !== 0);
     }
   }
   for (const [category, list] of Object.entries(index.drones)) {
@@ -219,76 +230,103 @@ function parse(bytes, index) {
     for (const [first, second, key, check] of list) {
       const value = worldValues.get(`${first}/${second}`);
       if (value === undefined) continue;
-      if (multi) checklist.set(key, (value & 1) !== 0);
-      else markers.set(category, (value & 1) !== 0);
-      if (check) checklist.set(check, (value & 2) !== 0);
+      if (multi) add(checklist, key, 'top_fun_drones', key, (value & 1) !== 0);
+      else add(markers, category, 'top_fun_drones', key, (value & 1) !== 0);
+      if (check) add(checklist, check, 'drone_challenges', key, (value & 2) !== 0);
     }
   }
+  const valuablesProgress = { done: 0, total: 0 };
   for (const [category, list] of Object.entries(index.operations)) {
     for (const [key, hash] of Object.entries(list)) {
       const full = hash + '/00000000';
       const value = operationValues.get(full);
-      if (value !== undefined && value >= 0) markers.set(key, value > 0);
+      if (value !== undefined && value >= 0) add(markers, key, category, hash, value > 0);
       const valuables = index.valuables[key];
       const found = valuableValues.get(full);
       if (!valuables || found === undefined || found < 0 || found > valuables.total) continue;
+      valuablesProgress.done += found;
+      valuablesProgress.total += valuables.total;
       if ('keys' in valuables && (found === 0 || found === valuables.total)) {
         for (const item of valuables.keys) checklist.set(`robbery:${key}:${item}`, found > 0);
         if ('splitSafes' in valuables) checklist.set(`robbery:${key}:safes`, false);
       }
     }
   }
-  const groupDone = data => {
+  const groupStatus = (data, label, totalKey, total) => {
     const out = new Map();
+    const available = [];
+    const robbed = [];
+    let locations = 0;
     for (const [group, items] of Object.entries(data)) {
       const entries = Object.entries(items);
       const eligible = new Set();
       for (const [loc, hash] of entries) {
         out.set(loc, undefined);
         const count = shopValues.get('5b5eeffe/' + hash);
+        if (count !== undefined && count >= 0) locations++;
+        if (count !== undefined && count > 0) robbed.push(loc);
         if (count !== 0 || ((flags.get(hash) ?? 0) & FLAG_LOOT)) eligible.add(loc);
       }
       const done = groupValues.get('5b5eeffe/' + group);
       if (done === undefined || done < 0 || done > eligible.size) continue;
       for (const [loc] of entries) {
         if (done > 0 && eligible.has(loc) && done !== eligible.size) continue;
-        out.set(loc, done > 0 && eligible.has(loc));
+        const value = done > 0 && eligible.has(loc);
+        out.set(loc, value);
+        if (value) available.push(loc);
       }
     }
+    const totalDone = groupValues.get('5b5eeffe/' + totalKey);
+    if (totalDone !== undefined && totalDone >= 0) counts.set(label, { done: Math.min(totalDone, total), total });
+    if (locations) counts.set(label + '_robbed', { done: robbed.length, total: locations });
     return out;
   };
-  const stickUps = groupDone(index.stickUps);
-  const smashGrabs = groupDone(index.smashNGrabs);
+  const stickUps = groupStatus(index.stickUps, 'stick_ups', '9fd5c77f', 50);
+  const smashGrabs = groupStatus(index.smashNGrabs, 'smash_n_grabs', '03db1ca3', 34);
   const robberyBits = { cashRegisters: 512, cashDrawers: 512, safes: 1024, vaults: 2048 };
-  for (const list of Object.values(index.robberies)) {
+  for (const [category, list] of Object.entries(index.robberies)) {
     for (const [key, hash] of Object.entries(list)) {
       const count = shopValues.get('5b5eeffe/' + hash);
       const itemFlags = flags.get(hash);
       const looted = itemFlags !== undefined && (itemFlags & FLAG_LOOT) !== 0;
       if (stickUps.has(key)) {
         const done = stickUps.get(key);
-        if (done !== undefined) markers.set(key, done);
+        if (done !== undefined) add(markers, key, category, hash, done);
       } else if (smashGrabs.get(key)) {
-        markers.set(key, true);
+        add(markers, key, category, hash, true);
       } else if (looted || (count !== undefined && count >= 0)) {
-        markers.set(key, looted || (count ?? 0) > 0);
+        add(markers, key, category, hash, looted || (count ?? 0) > 0);
       }
       if (itemFlags !== undefined) {
         for (const target of index.robberyTargets[key] ?? []) {
-          checklist.set(`robbery:${key}:${target}`, (itemFlags & robberyBits[target]) !== 0);
+          add(checklist, `robbery:${key}:${target}`, `robbery_loot_${target}`, hash, (itemFlags & robberyBits[target]) !== 0);
         }
       }
     }
   }
-  for (const { id, total, markerKeys, checklistKeys } of Object.values(index.raceSeries)) {
+  for (const [category, inner] of categoryGroups) {
+    counts.set(category, { done: [...inner.values()].filter(Boolean).length, total: inner.size });
+  }
+  for (const [category, { id, total, markerKeys, checklistKeys }] of Object.entries(index.raceSeries)) {
     const done = seriesValues.get('5b5eeffe/' + id);
     if (done === undefined || done < 0 || done > total) continue;
-    if (done === 0 || done === total) {
+    const linked = done === 0 || done === total;
+    if (linked) {
       for (const key of markerKeys) markers.set(key, done === total);
       for (const key of checklistKeys) checklist.set(key, done === total);
     }
+    counts.set(category, { done, total, linked: linked ? markerKeys.length + checklistKeys.length : 0 });
   }
-  return { markers, checklist };
+  if (valuablesProgress.total) counts.set('operation_valuables', valuablesProgress);
+  if (meditationCount !== undefined && meditationCount >= 0 && meditationCount <= 18) {
+    counts.set('native_meditations', { done: meditationCount, total: 18, linked: meditationTotal });
+  }
+  for (const [category, hashes] of Object.entries(index.inventoryTotals)) {
+    const values = hashes.map(hash => collected.get(parseInt(hash, 16)));
+    if (values.some(value => value === undefined)) continue;
+    counts.set(category, { done: values.filter(Boolean).length, total: values.length, linked: categoryGroups.get(category)?.size ?? 0 });
+  }
+  return { markers, checklist, counts };
 }
 
 export function parseSave(bytes, index) {

@@ -399,6 +399,7 @@ dialog::backdrop { background: rgb(4 6 10 / 0.45); }
 .save-summary { list-style: none; margin: 6px 0 0; padding: 0; max-height: 190px; overflow-y: auto; }
 .save-summary li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 13px; border-top: 1px solid var(--line); }
 .save-summary strong { font: 600 13px "Geist Mono", monospace; white-space: nowrap; }
+.save-linked { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); }
 .save-actions { justify-content: flex-end; margin-top: 16px; }
 
 .confirm { width: min(92vw, 400px); }
