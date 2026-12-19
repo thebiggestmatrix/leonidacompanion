@@ -1,0 +1,8 @@
+{
+  "appId": "pl.leonida.companion",
+  "appName": "Leonida Companion",
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
+}

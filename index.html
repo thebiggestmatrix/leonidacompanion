@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Leonida Companion: GTA VI map with progress</title>
+  <meta name="description" content="Interactive map of Leonida from GTA VI. Collectibles, cards, stunt jumps, activities, shops and vehicle spawns. Tick off what you have done; progress stays on your device.">
+  <meta name="theme-color" content="#0c0e12">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://raw.githubusercontent.com; style-src 'self'; font-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <link rel="preload" href="vendor/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="map" aria-label="Map of Leonida" data-i18n-attr="aria-label:mapLabel"></div>
+
+  <aside id="panel" class="glass" aria-label="Map panel" data-i18n-attr="aria-label:panelLabel">
+    <header class="panel-head">
+      <h1 class="brand">Leonida <span>Companion</span></h1>
+      <div class="head-actions">
+        <button id="settings-open" class="icon-btn" type="button" aria-haspopup="dialog" aria-label="Settings" data-i18n-attr="aria-label:settings title:settings" title="Settings">
+          <i class="ico ico-gear" aria-hidden="true"></i>
+        </button>
+        <button id="panel-toggle" class="icon-btn only-mobile" type="button" aria-expanded="false" aria-controls="panel-body" aria-label="Show categories" data-i18n-attr="aria-label:showPanel">
+          <i class="ico ico-caret-up" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <section class="overall" aria-live="polite">
+      <p class="overall-count"><strong id="overall-done">0</strong> <span data-i18n="of">of</span> <span id="overall-total">0</span> <span data-i18n="completedCount">completed</span></p>
+      <div class="bar" aria-hidden="true"><span id="overall-bar"></span></div>
+      <p id="status" class="hint">Loading map…</p>
+    </section>
+
+    <div class="search">
+      <i class="ico ico-search" aria-hidden="true"></i>
+      <label for="q" class="sr-only" data-i18n="searchLabel">Search places or addresses</label>
+      <input id="q" type="search" placeholder="Search places or addresses" data-i18n-attr="placeholder:searchLabel" autocomplete="off" spellcheck="false">
+      <kbd class="only-desktop" aria-hidden="true">/</kbd>
+    </div>
+
+    <div id="panel-body" class="panel-body">
+      <ul id="results" class="results" hidden aria-label="Search results" data-i18n-attr="aria-label:results"></ul>
+
+      <div id="browse">
+        <fieldset class="seg">
+          <legend class="sr-only" data-i18n="showPlaces">Show places</legend>
+          <label><input type="radio" name="show" value="all" checked><span data-i18n="all">All</span></label>
+          <label><input type="radio" name="show" value="todo"><span data-i18n="todo">Missing</span></label>
+          <label><input type="radio" name="show" value="done"><span data-i18n="done">Completed</span></label>
+        </fieldset>
+
+        <h2 class="list-title" data-i18n="categories">Categories</h2>
+        <div id="categories"></div>
+      </div>
+    </div>
+  </aside>
+
+  <article id="card" class="card glass" hidden aria-labelledby="card-title">
+    <button id="card-close" class="icon-btn card-close glass-ctl" type="button" aria-label="Close" data-i18n-attr="aria-label:close"><i class="ico ico-x" aria-hidden="true"></i></button>
+    <div class="card-scroll">
+      <figure id="card-photo" class="photo">
+        <img id="card-img" alt="" decoding="async">
+        <figcaption id="photo-tabs" class="photo-tabs glass-ctl"></figcaption>
+        <button id="photo-zoom" class="icon-btn photo-zoom glass-ctl" type="button" aria-label="Enlarge photo" data-i18n-attr="aria-label:zoomPhoto"><i class="ico ico-expand" aria-hidden="true"></i></button>
+      </figure>
+      <div class="card-body">
+        <p id="card-meta" class="card-meta"></p>
+        <h2 id="card-title"></h2>
+        <p id="card-area" class="card-area"></p>
+        <p id="card-rl" class="card-rl"></p>
+        <div id="card-checklist" class="card-checklist" hidden></div>
+        <div class="card-actions">
+          <button id="card-visit" class="btn btn-primary" type="button" aria-pressed="false"></button>
+          <button id="card-link" class="icon-btn" type="button" aria-label="Copy link to this place" data-i18n-attr="aria-label:copyLink"><i class="ico ico-link" aria-hidden="true"></i></button>
+        </div>
+      </div>
+    </div>
+  </article>
+
+  <div id="coords" class="coords glass-ctl" aria-hidden="true"></div>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"></div>
+  <div id="save-drop" class="save-drop" hidden aria-hidden="true"><span data-i18n="saveDrop">Drop your GTA VI save here</span></div>
+
+  <dialog id="settings" class="sheet glass" aria-labelledby="settings-title">
+    <div class="sheet-scroll">
+      <header class="sheet-head">
+        <h2 id="settings-title" data-i18n="settings">Settings</h2>
+        <button id="settings-close" class="icon-btn" type="button" aria-label="Close" data-i18n-attr="aria-label:close"><i class="ico ico-x" aria-hidden="true"></i></button>
+      </header>
+
+      <section class="setting" aria-labelledby="lang-title">
+        <h3 id="lang-title"><i class="ico ico-translate" aria-hidden="true"></i><span data-i18n="language">Language</span></h3>
+        <fieldset class="seg seg-2">
+          <legend class="sr-only" data-i18n="language">Language</legend>
+          <label><input type="radio" name="lang" value="en"><span lang="en">English</span></label>
+          <label><input type="radio" name="lang" value="pl"><span lang="pl">Polski</span></label>
+        </fieldset>
+        <p class="hint" data-i18n="languageHint">The map reloads in the new language.</p>
+      </section>
+
+      <section class="setting" aria-labelledby="progress-title">
+        <h3 id="progress-title"><i class="ico ico-database" aria-hidden="true"></i><span data-i18n="progress">Progress</span></h3>
+        <p class="hint" data-i18n="progressHint">Saved on this device. Export a backup file to keep it safe or move it to another device.</p>
+        <div class="actions">
+          <button id="export" class="btn" type="button"><i class="ico ico-download" aria-hidden="true"></i><span data-i18n="export">Export</span></button>
+          <button id="import" class="btn" type="button"><i class="ico ico-upload" aria-hidden="true"></i><span data-i18n="import">Import</span></button>
+          <button id="reset" class="btn btn-quiet" type="button"><i class="ico ico-reset" aria-hidden="true"></i><span data-i18n="reset">Clear</span></button>
+          <input id="import-file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <div class="actions">
+          <button id="save-import" class="btn" type="button"><i class="ico ico-upload" aria-hidden="true"></i><span data-i18n="saveImport">Import GTA VI save</span></button>
+          <input id="save-file" type="file" hidden>
+        </div>
+        <p class="hint" data-i18n="saveHelp">Use GarlicTransfer to export your save from your PS5. Pick a decrypted SARC0000-SARC0014 file; it is read on this device.</p>
+      </section>
+
+      <section class="setting" aria-labelledby="about-title">
+        <h3 id="about-title"><i class="ico ico-info" aria-hidden="true"></i><span data-i18n="about">About</span></h3>
+        <p class="hint" data-i18n="credits">Map tiles and buildings: gtadb.org and contributors, CC BY 4.0, unchanged. Collectibles, blips, icons, screenshots, save progress mappings, checklists and robbery data: GTAVIMap by jeanropke. Fan project, not affiliated with Rockstar Games or Take-Two.</p>
+        <p class="links">
+          <a href="https://map.gtadb.org" target="_blank" rel="noopener">map.gtadb.org</a>
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>
+          <a href="https://jeanropke.github.io/GTAVIMap/" target="_blank" rel="noopener">GTAVIMap</a>
+        </p>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="confirm" class="confirm glass" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button class="btn" value="cancel" autofocus data-i18n="cancel">Cancel</button>
+        <button id="confirm-ok" class="btn btn-danger" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="save-dialog" class="sheet glass" aria-labelledby="save-title">
+    <div class="sheet-scroll">
+      <header class="sheet-head">
+        <h2 id="save-title" data-i18n="savePreview">Save progress</h2>
+        <button id="save-close" class="icon-btn" type="button" aria-label="Close" data-i18n-attr="aria-label:close"><i class="ico ico-x" aria-hidden="true"></i></button>
+      </header>
+      <p id="save-filename" class="save-filename"></p>
+      <dl class="save-changes">
+        <div><dt data-i18n="saveToMark">To mark</dt><dd id="save-added">0</dd></div>
+        <div><dt data-i18n="saveToUnmark">To unmark</dt><dd id="save-removed">0</dd></div>
+      </dl>
+      <details id="save-details" class="save-details">
+        <summary data-i18n="saveCategories">Progress by category</summary>
+        <ul id="save-summary" class="save-summary"></ul>
+      </details>
+      <p class="hint" data-i18n="saveWarning">This replaces progress for items supported by the save, including unmarking incomplete ones. Other progress is preserved.</p>
+      <div class="actions save-actions">
+        <button id="save-cancel" class="btn" type="button" data-i18n="cancel">Cancel</button>
+        <button id="save-apply" class="btn btn-primary" type="button" data-i18n="saveApply">Apply progress</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="viewer" class="viewer" tabindex="-1" aria-label="Enlarge photo" data-i18n-attr="aria-label:zoomPhoto">
+    <img id="viewer-img" alt="" draggable="false">
+    <button id="viewer-close" class="icon-btn viewer-close glass-ctl" type="button" aria-label="Close" data-i18n-attr="aria-label:close"><i class="ico ico-x" aria-hidden="true"></i></button>
+  </dialog>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
