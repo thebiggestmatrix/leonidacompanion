@@ -15,7 +15,7 @@ Interactive map of Leonida from GTA VI with progress tracking. It runs in the br
 
 ## Android updates
 
-When the app starts, it checks this repository for a newer release and downloads it in the background on Wi-Fi. Once the download is ready, it asks before installing. Android may ask you to allow installs from this app the first time. Google Play Protect may also warn that it does not know the developer; choose **More details > Install anyway** to continue. Updates only install if they are signed with the same key as the app you already have.
+When the app starts, it checks this repository for a newer release and downloads it in the background on Wi-Fi. Once the download is ready, it asks before installing. You can also check at any time in **Settings > App updates**. Android may ask you to allow installs from this app the first time. Google Play Protect may also warn that it does not know the developer; choose **More details > Install anyway** to continue. Updates only install if they are signed with the same key as the app you already have.
 
 ## Development
 

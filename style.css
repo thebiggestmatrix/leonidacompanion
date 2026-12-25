@@ -72,6 +72,7 @@ p { margin: 0; }
 .ico-download::before { content: "\e20c"; }
 .ico-upload::before { content: "\e4c0"; }
 .ico-reset::before { content: "\e038"; }
+.ico-refresh::before { content: "\e094"; }
 .ico-link::before { content: "\e2e2"; }
 .ico-gear::before { content: "\e272"; }
 .ico-caret-up::before { content: "\e13c"; }

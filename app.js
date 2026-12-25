@@ -968,13 +968,32 @@ function wireUi() {
   });
 }
 
-async function autoUpdate() {
+let updating;
+
+function setUpdateStatus(key, version) {
+  $('update-status').textContent = t(key, version);
+}
+
+function runUpdate() {
+  updating ??= checkUpdate().finally(() => { updating = null; });
+}
+
+function wireUpdates() {
+  $('updates').hidden = false;
+  $('update-check').addEventListener('click', runUpdate);
+  native.Updater.addListener('downloading', ({ version }) => setUpdateStatus('updateDownloading', version));
+  runUpdate();
+}
+
+async function checkUpdate() {
   let update;
-  try { update = await native.Updater.check(); } catch { return; }
-  if (!update?.version) return;
+  setUpdateStatus('updateChecking');
+  try { update = await native.Updater.check(); } catch { return setUpdateStatus('updateCheckFailed'); }
+  if (!update?.version) return setUpdateStatus('updateLatest');
+  setUpdateStatus('updateReady', update.version);
   if ($('confirm').open) await new Promise(resolve => $('confirm').addEventListener('close', resolve, { once: true }));
   if (!await confirmAsk(t('updateTitle', update.version), t('updateText'), t('updateInstall'))) return;
-  try { await native.Updater.install(); } catch { toast(t('updateFailed')); }
+  try { await native.Updater.install(); } catch { setUpdateStatus('updateFailed'); toast(t('updateFailed')); }
 }
 
 async function loadJson(url) {
@@ -1042,4 +1061,4 @@ async function start() {
 }
 
 start();
-if (native) autoUpdate();
+if (native) wireUpdates();

@@ -146,6 +146,7 @@ public class UpdaterPlugin extends Plugin {
         version = name;
         checkCall = call;
         settleCheck();
+        if (checkCall != null) notifyListeners("downloading", new JSObject().put("version", name));
     }
 
     private synchronized void settleCheck() {

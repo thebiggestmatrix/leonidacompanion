@@ -52,7 +52,7 @@ test('loads map, markers and stats without errors', async () => {
   assert.ok(Number((await page.locator('#overall-total').textContent()).replace(/\s/g, '')) > 3000);
   assert.ok(await page.locator('#categories li[data-cat]').count() > 600);
   assert.ok(await page.locator('#categories details.group').count() > 40);
-  assert.ok(await page.locator('.leaflet-tile-loaded').count() > 0, 'tiles render');
+  await page.locator('.leaflet-tile-loaded').first().waitFor();
   const on = id => page.evaluate(id => document.querySelector(`#categories input[data-cat="${id}"]`).checked, id);
   assert.equal(await on('native_doubloons'), true, 'collectibles on by default');
   assert.equal(await on('other'), false, 'gtadb buildings off by default');
@@ -512,6 +512,7 @@ test('android back closes the save preview before settings', async () => {
         Filesystem: { writeFile: async () => ({ uri: 'file:///cache/x' }) },
         Share: { share: async () => {} },
         App: { addListener: (name, fn) => { if (name === 'backButton') back = fn; }, exitApp: () => {} },
+        Updater: { addListener() {}, check: async () => ({}) },
       },
     };
   });
@@ -759,6 +760,7 @@ test('android shell (mocked Capacitor plugins): export goes through share sheet,
         Filesystem: { writeFile: async o => { calls.push(['write', o]); return { uri: 'file:///cache/' + o.path }; } },
         Share: { share: async o => { calls.push(['share', o]); if (shareMode === 'cancel') throw new Error('Share canceled'); if (shareMode === 'fail') throw new Error('boom'); } },
         App: { addListener: (name, fn) => { calls.push(['listen', name]); back = fn; }, exitApp: () => calls.push(['exit']) },
+        Updater: { addListener() {}, check: async () => ({}) },
       },
     };
   });
@@ -816,12 +818,14 @@ async function openShell(check, install = 'ok') {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await ctx.addInitScript(([check, install]) => {
     window.installs = 0;
+    window.checks = 0;
     window.Capacitor = {
       isNativePlatform: () => true,
       Plugins: {
         App: { addListener() {} },
         Updater: {
-          check: () => new Promise((resolve, reject) => { window.finishCheck = () => (check === 'fail' ? reject(new Error('offline')) : resolve(check)); }),
+          addListener(name, fn) { if (name === 'downloading') window.startDownload = version => fn({ version }); },
+          check: () => new Promise((resolve, reject) => { checks++; window.finishCheck = (result = check) => (result === 'fail' ? reject(new Error('offline')) : resolve(result)); }),
           install: async () => { installs++; if (install === 'fail') throw new Error('boom'); },
         },
       },
@@ -876,6 +880,51 @@ test('android update: no update and failed checks stay silent, an open question 
   await page.waitForFunction(() => /1\.2\.3/.test(document.getElementById('confirm-title').textContent) && document.getElementById('confirm').open);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('gtacompanion.visited.v1')).length), 1, 'progress is kept');
   assert.equal(await page.evaluate(() => installs), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('android settings: the update button reports every state, never runs two checks at once, and is absent on the web', async () => {
+  const web = await open({ width: 390, height: 844 }, '', null);
+  await web.page.locator('#settings-open').click();
+  assert.equal(await web.page.locator('#updates').isVisible(), false);
+  await web.ctx.close();
+
+  const { ctx, page, errors } = await openShell({});
+  const status = () => page.locator('#update-status').textContent();
+  const settled = text => page.waitForFunction(text => document.getElementById('update-status').textContent === text, text);
+  const checks = () => page.evaluate(() => window.checks);
+  await page.locator('#settings-open').click();
+  assert.equal(await status(), 'Checking for updates...', 'the check at start is visible here');
+  await page.locator('#update-check').click();
+  assert.equal(await checks(), 1, 'joins the check that already runs');
+  await page.evaluate(() => finishCheck());
+  await settled('You have the latest version.');
+
+  await page.locator('#update-check').click();
+  assert.equal(await checks(), 2);
+  assert.equal(await status(), 'Checking for updates...');
+  await page.evaluate(() => finishCheck('fail'));
+  await settled("Couldn't get the update. Check your connection and try again.");
+
+  await page.locator('#update-check').press('Enter');
+  await page.evaluate(() => startDownload('1.2.3'));
+  assert.match(await status(), /^Downloading version 1\.2\.3\. This needs Wi-Fi/);
+  await page.locator('#update-check').click();
+  assert.equal(await checks(), 3);
+  assert.match(await status(), /^Downloading/, 'another tap keeps the download status');
+  if (shots) await page.locator('#updates').scrollIntoViewIfNeeded().then(() => page.screenshot({ path: `${shots}/settings-update.png` }));
+  await page.evaluate(() => finishCheck({ version: '1.2.3' }));
+  await page.locator('#confirm').waitFor();
+  await page.locator('#confirm button[value="cancel"]').click();
+  assert.equal(await status(), 'Version 1.2.3 is ready to install.');
+  assert.equal(await page.evaluate(() => installs), 0);
+
+  await page.locator('#update-check').click();
+  await page.evaluate(() => finishCheck({ version: '1.2.3' }));
+  await page.locator('#confirm button[value="ok"]').click();
+  await page.waitForFunction(() => installs === 1);
+  assert.equal(await page.locator('#settings .sheet-scroll').evaluate(e => e.scrollWidth <= e.clientWidth), true);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
