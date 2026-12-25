@@ -1,8 +1,8 @@
 node_modules/
 www/
 tests/.tmp/
-media/shots/
-tiles/
 android/.gradle/
 android/.kotlin/
 *.log
+*.jks
+*.keystore

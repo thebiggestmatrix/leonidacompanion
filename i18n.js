@@ -99,6 +99,10 @@ const STRINGS = {
     clearText: n => `You will remove progress for ${n}. Export it first if you want to keep it.`,
     cleared: 'Progress cleared.',
     loadFailed: "Couldn't load map data. Reload the page.",
+    updateTitle: v => `Update to version ${v}?`,
+    updateText: 'The update is downloaded. The app closes to install it, and your progress stays on this device.',
+    updateInstall: 'Update',
+    updateFailed: "Couldn't install the update. The app will try again next time it starts.",
     places: n => `${n.toLocaleString('en')} ${n === 1 ? 'place' : 'places'}`,
     cat: {
       guns: 'Guns', money: 'Banks and pawn shops', gas: 'Gas stations', cars: 'Garages and car washes',
@@ -201,6 +205,10 @@ const STRINGS = {
     clearText: n => `Usuniesz postęp: ${n}. Jeśli chcesz go zachować, najpierw go wyeksportuj.`,
     cleared: 'Postęp wyczyszczony.',
     loadFailed: 'Nie udało się wczytać danych mapy. Odśwież stronę.',
+    updateTitle: v => `Zaktualizować do wersji ${v}?`,
+    updateText: 'Aktualizacja jest już pobrana. Aplikacja zamknie się na czas instalacji, a postęp zostanie na tym urządzeniu.',
+    updateInstall: 'Zaktualizuj',
+    updateFailed: 'Nie udało się zainstalować aktualizacji. Aplikacja spróbuje ponownie przy następnym uruchomieniu.',
     places: n => `${n.toLocaleString('pl')} ${plPlaces(n)}`,
     cat: {
       guns: 'Broń', money: 'Banki i lombardy', gas: 'Stacje paliw', cars: 'Warsztaty i myjnie',

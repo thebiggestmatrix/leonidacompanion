@@ -11,7 +11,8 @@ const cardEntries = Object.entries(saveIndex.inventory.native_cards_jack_of_hear
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const shots = process.env.SHOTS_DIR;
-const PORT = 8765;
+const PORT = Number(process.env.E2E_PORT ?? 8765);
+const tmp = `${root}tests/.tmp/${PORT}`;
 const URL_ = `http://127.0.0.1:${PORT}/`;
 let server, browser;
 
@@ -28,7 +29,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   server?.kill();
-  rmSync(`${root}tests/.tmp`, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true });
 });
 
 async function open(viewport = { width: 1440, height: 900 }, hash = '', lang = 'pl') {
@@ -240,7 +241,7 @@ test('collectible card: screenshot, collected label, progress persists; keypad d
 
 test('import: valid replaces after confirm, hostile and broken files are rejected', async () => {
   const { ctx, page, errors } = await open();
-  const dir = `${root}tests/.tmp`;
+  const dir = tmp;
   mkdirSync(dir, { recursive: true });
   const good = `${dir}/good.json`, bad = `${dir}/bad.json`, xss = `${dir}/xss.json`;
   writeFileSync(good, JSON.stringify({ app: 'gtacompanion', version: 1, visited: ['L25', 'L1'] }));
@@ -582,7 +583,7 @@ test('save import counts checklist, previews checklist rows and backup round-tri
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('gtacompanion.checklist.v1') || '[]').length === 0);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('gtacompanion.visited.v1') || '[]')), []);
 
-  const dir = `${root}tests/.tmp`;
+  const dir = tmp;
   mkdirSync(dir, { recursive: true });
   const backup = `${dir}/backup-v2.json`;
   writeFileSync(backup, JSON.stringify(exported));
@@ -807,6 +808,74 @@ test('android shell (mocked Capacitor plugins): export goes through share sheet,
   assert.equal((await page.evaluate(() => window.calls)).some(c => c[0] === 'exit'), false);
   await page.evaluate(() => fireBack());
   assert.equal((await page.evaluate(() => window.calls)).some(c => c[0] === 'exit'), true, 'then exits');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+async function openShell(check, install = 'ok') {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(([check, install]) => {
+    window.installs = 0;
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: {
+        App: { addListener() {} },
+        Updater: {
+          check: () => new Promise((resolve, reject) => { window.finishCheck = () => (check === 'fail' ? reject(new Error('offline')) : resolve(check)); }),
+          install: async () => { installs++; if (install === 'fail') throw new Error('boom'); },
+        },
+      },
+    };
+  }, [check, install]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(URL_);
+  await page.waitForSelector('body.ready');
+  return { ctx, page, errors };
+}
+
+test('android update: asks once the download is ready, Cancel installs nothing, Update installs, failure is reported', async () => {
+  for (const [button, install, expected] of [['cancel', 'ok', 0], ['ok', 'ok', 1], ['ok', 'fail', 1]]) {
+    const { ctx, page, errors } = await openShell({ version: '1.2.3' }, install);
+    assert.equal(await page.locator('#confirm').isVisible(), false, 'silent while downloading');
+    await page.evaluate(() => finishCheck());
+    await page.locator('#confirm').waitFor();
+    assert.equal(await page.locator('#confirm-title').textContent(), 'Update to version 1.2.3?');
+    assert.equal(await page.evaluate(() => document.querySelector('#confirm').scrollWidth <= document.querySelector('#confirm').clientWidth), true);
+    if (shots) await page.screenshot({ path: `${shots}/mobile-update.png` });
+    await page.locator(`#confirm button[value="${button}"]`).click();
+    if (install === 'fail') await page.waitForFunction(() => /install the update/.test(document.getElementById('toast').textContent));
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => installs), expected);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test('android update: no update and failed checks stay silent, an open question is never overwritten', async () => {
+  for (const result of [{}, 'fail']) {
+    const { ctx, page, errors } = await openShell(result);
+    await page.evaluate(() => finishCheck());
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('#confirm').isVisible(), false);
+    assert.equal(await page.locator('#toast.show').count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+  const { ctx, page, errors } = await openShell({ version: '1.2.3' });
+  await page.evaluate(() => { location.hash = '#card_jack_of_hearts_lexi_campbell_gold'; });
+  await page.locator('#card-visit').click();
+  await page.locator('#card-close').click();
+  await page.locator('#settings-open').click();
+  await page.locator('#reset').click();
+  await page.evaluate(() => finishCheck());
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#confirm-title').textContent(), 'Clear progress?');
+  await page.locator('#confirm button[value="cancel"]').click();
+  await page.waitForFunction(() => /1\.2\.3/.test(document.getElementById('confirm-title').textContent) && document.getElementById('confirm').open);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('gtacompanion.visited.v1')).length), 1, 'progress is kept');
+  assert.equal(await page.evaluate(() => installs), 0);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

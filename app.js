@@ -953,6 +953,15 @@ function wireUi() {
   });
 }
 
+async function autoUpdate() {
+  let update;
+  try { update = await native.Updater.check(); } catch { return; }
+  if (!update?.version) return;
+  if ($('confirm').open) await new Promise(resolve => $('confirm').addEventListener('close', resolve, { once: true }));
+  if (!await confirmAsk(t('updateTitle', update.version), t('updateText'), t('updateInstall'))) return;
+  try { await native.Updater.install(); } catch { toast(t('updateFailed')); }
+}
+
 async function loadJson(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(res.status);
@@ -1018,3 +1027,4 @@ async function start() {
 }
 
 start();
+if (native) autoUpdate();
