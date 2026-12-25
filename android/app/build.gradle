@@ -9,7 +9,7 @@ def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 def appVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
 def (major, minor, patch) = appVersion.tokenize('.')*.toInteger()
-def repository = System.getenv('GITHUB_REPOSITORY') ?: 'thebiggestmatrix/gtacompanion'
+def repository = System.getenv('GITHUB_REPOSITORY') ?: 'thebiggestmatrix/leonidacompanion'
 def releaseKeystore = System.getenv('KEYSTORE_FILE')
 
 android {

@@ -9,9 +9,9 @@ Interactive map of Leonida from GTA VI with progress tracking. It runs in the br
 - Progress stays on your device: no account, no server, no tracking
 - English and Polish
 
-**Web:** https://thebiggestmatrix.github.io/gtacompanion/
+**Web:** https://thebiggestmatrix.github.io/leonidacompanion/
 
-**Android 8.0+:** download `leonida-companion.apk` from the [latest release](https://github.com/thebiggestmatrix/gtacompanion/releases/latest). The app contains the whole map, so it is about 370 MB. Only photos of buildings load from the internet.
+**Android 8.0+:** download `leonida-companion.apk` from the [latest release](https://github.com/thebiggestmatrix/leonidacompanion/releases/latest). The app contains the whole map, so it is about 370 MB. Only photos of buildings load from the internet.
 
 ## Android updates
 
