@@ -7,6 +7,7 @@ import { parseSave, mergeSaveProgress, MAX_SAVE_BYTES } from './save.js';
 
 const PHOTO_BASE = 'https://raw.githubusercontent.com/rolux/gtadb.org/main/map/photos/6/';
 const ENABLED_KEY = 'gtacompanion.categories.v1';
+const PANEL_KEY = 'gtacompanion.panel.v1';
 const ACCENT = '#ff4f6d';
 const $ = id => document.getElementById(id);
 const places = n => t('places', n);
@@ -56,19 +57,61 @@ function tinted(name, color) {
   return c;
 }
 
-function sprite(name, color, size) {
-  const px = Math.max(1, Math.round(size * CANVAS_SCALE));
-  const key = `${name}|${color}|${px}`;
-  let c = sprites.get(key);
-  if (!c) {
-    const src = color ? tinted(name, color) : icons.get(name);
-    if (!src?.width) return null;
-    c = Object.assign(document.createElement('canvas'), { width: px, height: px });
-    const g = c.getContext('2d');
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(src, 0, 0, px, px);
-    sprites.set(key, c);
+function sprite(name, color, r, done, dimmed) {
+  const key = `${name}|${color}|${r}|${done}|${dimmed}`;
+  const cached = sprites.get(key);
+  if (cached) return cached;
+  const blur = Math.max(3, r * 0.45), drop = Math.max(1, r * 0.14);
+  const half = Math.ceil((r + 2) * CANVAS_SCALE + blur + drop);
+  const c = Object.assign(document.createElement('canvas'), { width: half * 2, height: half * 2 });
+  const g = c.getContext('2d');
+  g.translate(half, half);
+  g.scale(CANVAS_SCALE, CANVAS_SCALE);
+  g.imageSmoothingQuality = 'high';
+  g.save();
+  g.globalAlpha = dimmed ? 0.42 : 1;
+  if (color) {
+    g.beginPath();
+    g.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+    g.fillStyle = 'rgb(12 14 18 / 0.5)';
+    g.fill();
+    g.lineWidth = 1;
+    g.strokeStyle = 'rgb(255 255 255 / 0.24)';
+    g.stroke();
   }
+  g.shadowColor = 'rgb(3 6 12 / 0.55)';
+  g.shadowBlur = blur;
+  g.shadowOffsetY = drop;
+  const img = color ? tinted(name, color) : icons.get(name);
+  if (img?.width) {
+    g.drawImage(img, -r, -r, r * 2, r * 2);
+  } else {
+    g.beginPath();
+    g.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+    g.fillStyle = '#f2f2f2';
+    g.fill();
+  }
+  g.restore();
+  if (done) {
+    const at = r * 0.68, br = Math.max(4, r * 0.34);
+    g.beginPath();
+    g.arc(at, at, br, 0, Math.PI * 2);
+    g.fillStyle = ACCENT;
+    g.fill();
+    g.lineWidth = 1.5;
+    g.strokeStyle = '#0c0e12';
+    g.stroke();
+    g.beginPath();
+    g.moveTo(at - br * 0.42, at + br * 0.02);
+    g.lineTo(at - br * 0.08, at + br * 0.38);
+    g.lineTo(at + br * 0.46, at - br * 0.34);
+    g.lineWidth = Math.max(1.4, br * 0.3);
+    g.strokeStyle = '#ffffff';
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    g.stroke();
+  }
+  sprites.set(key, c);
   return c;
 }
 
@@ -92,51 +135,9 @@ L.Canvas.include({
   _drawIcon(layer) {
     if (!this._drawing || layer._empty()) return;
     const ctx = this._ctx, p = layer._point, r = layer._radius, o = layer.options;
-    const img = sprite(o.icon, o.tint, r * 2);
-    const px = Math.round((p.x - r) * CANVAS_SCALE) / CANVAS_SCALE;
-    const py = Math.round((p.y - r) * CANVAS_SCALE) / CANVAS_SCALE;
-    ctx.save();
-    ctx.globalAlpha = o.done && !o.selected ? 0.42 : 1;
-    if (o.tint) {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 0.94, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgb(12 14 18 / 0.5)';
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgb(255 255 255 / 0.24)';
-      ctx.stroke();
-    }
-    ctx.shadowColor = 'rgb(3 6 12 / 0.55)';
-    ctx.shadowBlur = Math.max(3, r * 0.45);
-    ctx.shadowOffsetY = Math.max(1, r * 0.14);
-    if (img) {
-      ctx.drawImage(img, px, py, r * 2, r * 2);
-    } else {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2);
-      ctx.fillStyle = '#f2f2f2';
-      ctx.fill();
-    }
-    ctx.restore();
-    if (o.done) {
-      const bx = p.x + r * 0.68, by = p.y + r * 0.68, br = Math.max(4, r * 0.34);
-      ctx.beginPath();
-      ctx.arc(bx, by, br, 0, Math.PI * 2);
-      ctx.fillStyle = ACCENT;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#0c0e12';
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(bx - br * 0.42, by + br * 0.02);
-      ctx.lineTo(bx - br * 0.08, by + br * 0.38);
-      ctx.lineTo(bx + br * 0.46, by - br * 0.34);
-      ctx.lineWidth = Math.max(1.4, br * 0.3);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    }
+    const img = sprite(o.icon, o.tint, r, !!o.done, !!o.done && !o.selected);
+    const size = img.width / CANVAS_SCALE;
+    ctx.drawImage(img, Math.round((p.x - size / 2) * CANVAS_SCALE) / CANVAS_SCALE, Math.round((p.y - size / 2) * CANVAS_SCALE) / CANVAS_SCALE, size, size);
     if (o.selected) {
       ctx.save();
       ctx.beginPath();
@@ -726,6 +727,17 @@ function setPanel(open) {
   $('panel-toggle').setAttribute('aria-expanded', String(open));
 }
 
+const panelHidden = () => document.body.classList.contains('panel-hidden');
+
+function setPanelHidden(hidden) {
+  document.body.classList.toggle('panel-hidden', hidden);
+  try { localStorage.setItem(PANEL_KEY, hidden ? 'hidden' : 'shown'); } catch {}
+}
+
+function loadPanelHidden() {
+  try { return localStorage.getItem(PANEL_KEY) === 'hidden'; } catch { return false; }
+}
+
 function wireSheet() {
   const panel = $('panel'), head = panel.querySelector('.panel-head');
   let drag = null;
@@ -786,6 +798,7 @@ function wireViewer() {
 
 function wireUi() {
   wireSheet();
+  document.body.classList.toggle('panel-hidden', loadPanelHidden());
   const viewer = wireViewer();
   const peekWatch = new ResizeObserver(fitPeek);
   for (const node of $('panel').querySelectorAll('.panel-head, .overall, .search')) peekWatch.observe(node);
@@ -807,6 +820,8 @@ function wireUi() {
   $('q').addEventListener('focus', () => setPanel(true));
   for (const r of document.querySelectorAll('input[name="show"]')) r.addEventListener('change', () => { state.show = r.value; refreshMarkers(); });
   $('panel-toggle').addEventListener('click', () => setPanel(!$('panel').classList.contains('open')));
+  $('panel-hide').addEventListener('click', () => { setPanelHidden(true); $('panel-show').focus(); });
+  $('panel-show').addEventListener('click', () => { setPanelHidden(false); $('panel-hide').focus(); });
   $('settings-open').addEventListener('click', () => $('settings').showModal());
   $('settings-close').addEventListener('click', () => $('settings').close());
   $('settings').addEventListener('click', e => { if (e.target === $('settings')) $('settings').close(); });
@@ -925,7 +940,7 @@ function wireUi() {
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') hideDrop();
-    if (e.key === '/' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('q').focus(); }
+    if (e.key === '/' && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) { e.preventDefault(); if (panelHidden()) setPanelHidden(false); $('q').focus(); }
     if (e.key === 'Escape' && document.activeElement !== $('q') && !$('confirm').open && !$('settings').open && !$('viewer').open && !$('save-dialog').open) select(null);
   });
   native?.App.addListener('backButton', () => {
@@ -1018,7 +1033,7 @@ async function start() {
   renderSidebar();
 
   const known = landmarks.filter(l => l.known);
-  map.fitBounds(L.latLngBounds(known.map(l => [l.y, l.x])), isMobile() ? { paddingTopLeft: [12, 12], paddingBottomRight: [12, 184] } : { paddingTopLeft: [396, 24], paddingBottomRight: [24, 24] });
+  map.fitBounds(L.latLngBounds(known.map(l => [l.y, l.x])), isMobile() ? { paddingTopLeft: [12, 12], paddingBottomRight: [12, 184] } : { paddingTopLeft: [panelHidden() ? 24 : 396, 24], paddingBottomRight: [24, 24] });
   map.setMaxBounds(map.getBounds().pad(0.8));
   refreshMarkers();
   document.body.classList.add('ready');

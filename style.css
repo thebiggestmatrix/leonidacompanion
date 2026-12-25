@@ -75,6 +75,7 @@ p { margin: 0; }
 .ico-link::before { content: "\e2e2"; }
 .ico-gear::before { content: "\e272"; }
 .ico-caret-up::before { content: "\e13c"; }
+.ico-sidebar::before { content: "\eab6"; }
 .ico-translate::before { content: "\e4a2"; }
 .ico-database::before { content: "\e1de"; }
 .ico-info::before { content: "\e2ce"; }
@@ -409,6 +410,14 @@ dialog::backdrop { background: rgb(4 6 10 / 0.45); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
 
 .only-mobile { display: none; }
+
+#panel-show { position: fixed; z-index: 1000; top: 14px; left: 14px; display: none; background: var(--glass); box-shadow: var(--edge), var(--shadow); }
+@media (min-width: 768px) {
+  #panel { transition: transform 0.45s var(--ease), visibility 0s; }
+  .panel-hidden #panel { transform: translateX(calc(-100% - 28px)); visibility: hidden; transition-delay: 0s, 0.45s; }
+  .panel-hidden #panel-show { display: inline-grid; }
+  .panel-hidden .coords { left: 14px; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .card:not([hidden]) { animation: card-in 0.75s var(--spring); transform-origin: 85% 0; }

@@ -967,6 +967,65 @@ test('glass: each surface gets its own edge lens sized to it; reduced transparen
   await ctx.close();
 });
 
+test('desktop panel hides and returns by mouse, keyboard and "/", keeps focus and survives reload', async () => {
+  const { ctx, page, errors } = await open({ width: 1440, height: 900 }, '', null);
+  const box = () => page.locator('#panel').evaluate(p => { const r = p.getBoundingClientRect(); return { right: r.right, visibility: getComputedStyle(p).visibility }; });
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  const hiddenNow = () => page.waitForFunction(() => { const p = document.getElementById('panel'); return p.getBoundingClientRect().right <= 0 && getComputedStyle(p).visibility === 'hidden'; });
+  const shownNow = () => page.waitForFunction(() => document.getElementById('panel').getBoundingClientRect().left === 14);
+  assert.equal(await page.locator('#panel-show').isVisible(), false);
+  await page.locator('#panel-hide').click();
+  await hiddenNow();
+  assert.equal(await focused(), 'panel-show');
+  if (shots) await page.screenshot({ path: `${shots}/panel-hidden.png` });
+  await page.reload();
+  await page.waitForSelector('body.ready');
+  await hiddenNow();
+  await page.locator('#panel-show').press('Enter');
+  await shownNow();
+  assert.equal(await focused(), 'panel-hide');
+  assert.equal(await page.locator('#panel-show').isVisible(), false);
+  await page.locator('#panel-hide').press('Enter');
+  await hiddenNow();
+  await page.keyboard.press('/');
+  await shownNow();
+  assert.equal(await focused(), 'q');
+  assert.equal((await box()).visibility, 'visible');
+  await page.locator('#panel-hide').click();
+  await hiddenNow();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => getComputedStyle(document.getElementById('panel')).visibility === 'visible');
+  assert.equal(await page.locator('#panel-show').isVisible(), false);
+  assert.equal(await page.locator('#panel-hide').isVisible(), false);
+  const sheetOpen = () => page.locator('#panel').evaluate(p => p.classList.contains('open'));
+  const before = await sheetOpen();
+  await page.locator('#panel-toggle').click();
+  assert.equal(await sheetOpen(), !before, 'the phone sheet still works');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('panning redraws paste cached icons instead of blurring a shadow for each marker', async () => {
+  const { ctx, page, errors } = await open({ width: 1440, height: 900 }, '', null);
+  await page.evaluate(() => {
+    window.blurs = 0;
+    window.pastes = 0;
+    const blur = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur');
+    Object.defineProperty(CanvasRenderingContext2D.prototype, 'shadowBlur', { ...blur, set(v) { blurs++; blur.set.call(this, v); } });
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (...a) { pastes++; return draw.apply(this, a); };
+  });
+  await page.mouse.move(1000, 600);
+  await page.mouse.down();
+  await page.mouse.move(700, 400, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForFunction(() => pastes > 1000);
+  const { blurs, pastes } = await page.evaluate(() => ({ blurs, pastes }));
+  assert.ok(blurs < pastes / 10, JSON.stringify({ blurs, pastes }));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('mobile sheet follows the finger: drag up opens, drag down closes, tap toggles, buttons do not drag', async () => {
   const { ctx, page, errors } = await open({ width: 390, height: 844 }, '', null);
   const panel = page.locator('#panel');
